@@ -19,7 +19,7 @@ export const createNotification = async (
   relatedId?: string
 ): Promise<{ data: Notification | null; error: any }> => {
   try {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('app_3f92f_notifications')
       .insert([
         {
@@ -29,11 +29,9 @@ export const createNotification = async (
           message,
           related_id: relatedId,
         },
-      ])
-      .select()
-      .single();
+      ]);
 
-    return { data, error };
+    return { data: null, error };
   } catch (error) {
     return { data: null, error };
   }

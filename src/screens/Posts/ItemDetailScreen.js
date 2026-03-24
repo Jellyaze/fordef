@@ -119,7 +119,9 @@ export default function ItemDetailScreen({ route, navigation }) {
         </View>
 
         {/* Map */}
-        {post.coordinates && (
+        {post.coordinates &&
+          Number.isFinite(post.coordinates.latitude) &&
+          Number.isFinite(post.coordinates.longitude) && (
           <View style={styles.mapContainer}>
             <MapView
               style={styles.map}

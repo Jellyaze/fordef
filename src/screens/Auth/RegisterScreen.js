@@ -144,7 +144,7 @@ export default function RegisterScreen({ navigation }) {
 
       setLoading(false);
       Alert.alert('Success', 'Account created successfully!', [
-        { text: 'OK', onPress: () => navigation.navigate('Login') }
+        { text: 'OK', onPress: () => navigation.navigate('Auth', { screen: 'LoginScreen' }) }
       ]);
 
     } catch (error) {
@@ -336,7 +336,7 @@ export default function RegisterScreen({ navigation }) {
         </TouchableHighlight>
 
         <TouchableHighlight
-          onPress={() => navigation.navigate('Login')}
+          onPress={() => navigation.navigate('Auth', { screen: 'LoginScreen' })}
           underlayColor="transparent"
         >
           <Text style={styles.loginLink}>Already have an account? Login</Text>

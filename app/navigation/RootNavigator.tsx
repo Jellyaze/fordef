@@ -34,7 +34,8 @@ export default function RootNavigator() {
         const { data, error } = await supabase
           .from('app_d56ee_profiles')
           .select('id, full_name, label, age, gender, contact_number')
-          .eq('id', user.id)
+          .eq('auth_id', user.id)
+          .limit(1)
           .maybeSingle();
 
         if (!mounted) return;
@@ -46,6 +47,32 @@ export default function RootNavigator() {
             !data.age ||
             !data.gender ||
             !data.contact_number;
+
+          setNeedsProfileSetup(incomplete);
+          setProfileLoading(false);
+          return;
+        }
+
+        if (error) {
+          console.error('Profile check error (auth_id):', error);
+        }
+
+        const { data: dataById, error: errorById } = await supabase
+          .from('app_d56ee_profiles')
+          .select('id, full_name, label, age, gender, contact_number')
+          .eq('id', user.id)
+          .limit(1)
+          .maybeSingle();
+
+        if (!mounted) return;
+
+        if (!errorById && dataById) {
+          const incomplete =
+            !dataById.full_name ||
+            !dataById.label ||
+            !dataById.age ||
+            !dataById.gender ||
+            !dataById.contact_number;
 
           setNeedsProfileSetup(incomplete);
           setProfileLoading(false);

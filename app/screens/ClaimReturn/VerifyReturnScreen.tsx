@@ -1,107 +1,48 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../constants/Colors';
 import PrimaryButton from '../../components/ui/PrimaryButton';
 
+const codeFromSeed = (seed: string) => {
+  let hash = 5381;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 33) ^ seed.charCodeAt(i);
+  }
+  const num = Math.abs(hash) % 10000;
+  return num.toString().padStart(4, '0');
+};
+
 export default function VerifyReturnScreen({ route, navigation }: any) {
   const { claimId } = route.params;
-  const [returnCode, setReturnCode] = useState('');
-  const [generatedCode, setGeneratedCode] = useState('');
-  const [timer, setTimer] = useState(300);
-  const [twoFactorCode, setTwoFactorCode] = useState('');
-  const [generatedTwoFactor, setGeneratedTwoFactor] = useState('');
-  const [twoFactorTimer, setTwoFactorTimer] = useState(0);
+  const [claimCodeInput, setClaimCodeInput] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    generateCode();
-    const interval = setInterval(() => {
-      setTimer((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  const claimCode = useMemo(() => codeFromSeed(`${claimId}:claim`), [claimId]);
+  const returnCode = useMemo(() => codeFromSeed(`${claimId}:return`), [claimId]);
 
-    return () => clearInterval(interval);
-  }, []);
-
-  const generateCode = () => {
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
-    setGeneratedCode(code);
-    setTimer(300);
-  };
-
-  const sendTwoFactorCode = () => {
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedTwoFactor(code);
-    setTwoFactorTimer(180);
-    Alert.alert('2FA Code', `Your verification code is ${code}. This expires in 3 minutes.`);
-  };
-
-  useEffect(() => {
-    if (twoFactorTimer <= 0) return;
-    const interval = setInterval(() => {
-      setTwoFactorTimer((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [twoFactorTimer]);
-
-  const handleVerify = () => {
-    if (returnCode.length !== 4) {
-      Alert.alert('Error', 'Please enter the 4-digit return code');
+  const handleVerify = async () => {
+    if (claimCodeInput.length !== 4) {
+      Alert.alert('Error', 'Please enter the 4-digit claim code');
       return;
     }
 
-    if (returnCode !== generatedCode) {
-      Alert.alert('Error', 'Invalid code. Please check and try again.');
+    setLoading(true);
+    if (claimCodeInput !== claimCode) {
+      setLoading(false);
+      Alert.alert('Error', 'Invalid claim code');
       return;
     }
+    setLoading(false);
 
-    if (!generatedTwoFactor) {
-      Alert.alert('Error', 'Please request the 2FA code first.');
-      return;
-    }
-
-    if (twoFactorTimer <= 0) {
-      Alert.alert('Error', '2FA code expired. Please request a new one.');
-      return;
-    }
-
-    if (twoFactorCode.length !== 6) {
-      Alert.alert('Error', 'Please enter the 6-digit 2FA code');
-      return;
-    }
-
-    if (twoFactorCode !== generatedTwoFactor) {
-      Alert.alert('Error', 'Invalid 2FA code. Please check and try again.');
-      return;
-    }
-
-    Alert.alert('Success', 'Return verified successfully!', [
-      { text: 'OK', onPress: () => navigation.goBack() }
-    ]);
-  };
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    Alert.alert('Success', 'Return verified successfully!', [{ text: 'OK', onPress: () => navigation.goBack() }]);
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
-          <Text style={styles.backButton}>← Back</Text>
+          <Text style={styles.backButton}>Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Verify Return</Text>
         <View style={{ width: 50 }} />
@@ -109,79 +50,44 @@ export default function VerifyReturnScreen({ route, navigation }: any) {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.noteContainer}>
-          <Text style={styles.noteIcon}>📌</Text>
           <Text style={styles.noteText}>
-            Type the generated claim code to verify the return of the item.
+            Enter the claimer's code to verify the return, then share your code with them.
           </Text>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Type the Generated Claim Code</Text>
+          <Text style={styles.sectionTitle}>Enter Claimer's Code</Text>
           <View style={styles.codeInputContainer}>
             <TextInput
               style={styles.codeInput}
-              value={returnCode}
-              onChangeText={(text) => setReturnCode(text.replace(/[^0-9]/g, '').slice(0, 4))}
+              value={claimCodeInput}
+              onChangeText={(text) => setClaimCodeInput(text.replace(/[^0-9]/g, '').slice(0, 4))}
               keyboardType="numeric"
               maxLength={4}
               placeholder="0000"
               placeholderTextColor={colors.textMuted}
             />
-            <TouchableOpacity onPress={() => setReturnCode('')} activeOpacity={0.7}>
+            <TouchableOpacity onPress={() => setClaimCodeInput('')} activeOpacity={0.7}>
               <Text style={styles.clearButton}>Clear</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Generated Return Code</Text>
+          <Text style={styles.sectionTitle}>Your Return Code</Text>
           <View style={styles.generatedCodeContainer}>
-            <Text style={styles.generatedCode}>{generatedCode}</Text>
-            <View style={styles.timerContainer}>
-              <Text style={styles.timerText}>Time remaining: {formatTime(timer)}</Text>
-              <TouchableOpacity onPress={generateCode} activeOpacity={0.7}>
-                <Text style={styles.regenerateButton}>Regenerate Code</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>2FA Verification Code</Text>
-          <Text style={styles.sectionHint}>
-            Tap the button to generate an in-app 2FA code, then enter it below.
-          </Text>
-          <PrimaryButton
-            title="Send 2FA Code"
-            onPress={sendTwoFactorCode}
-            variant="outline"
-            style={styles.send2faButton}
-          />
-          <View style={styles.codeInputContainer}>
-            <TextInput
-              style={styles.codeInput}
-              value={twoFactorCode}
-              onChangeText={(text) => setTwoFactorCode(text.replace(/[^0-9]/g, '').slice(0, 6))}
-              keyboardType="numeric"
-              maxLength={6}
-              placeholder="000000"
-              placeholderTextColor={colors.textMuted}
-            />
-            <TouchableOpacity onPress={() => setTwoFactorCode('')} activeOpacity={0.7}>
-              <Text style={styles.clearButton}>Clear</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.timerContainer}>
+            <Text style={styles.generatedCode}>{returnCode}</Text>
             <Text style={styles.timerText}>
-              {twoFactorTimer > 0 ? `Expires in: ${formatTime(twoFactorTimer)}` : 'No active code'}
+              Share this code with the claimer to complete the return.
             </Text>
           </View>
         </View>
 
         <PrimaryButton
-          title="Verify"
+          title={loading ? 'Verifying...' : 'Verify'}
           onPress={handleVerify}
           style={styles.verifyButton}
+          disabled={loading}
         />
       </ScrollView>
     </SafeAreaView>
@@ -226,10 +132,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  noteIcon: {
-    fontSize: 20,
-    marginRight: 10,
-  },
   noteText: {
     flex: 1,
     fontSize: 14,
@@ -250,15 +152,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textPrimary,
     marginBottom: 14,
-  },
-  sectionHint: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginBottom: 12,
-    fontWeight: '500',
-  },
-  send2faButton: {
-    marginBottom: 12,
   },
   codeInputContainer: {
     flexDirection: 'row',
@@ -293,18 +186,11 @@ const styles = StyleSheet.create({
     letterSpacing: 10,
     marginBottom: 12,
   },
-  timerContainer: {
-    alignItems: 'center',
-  },
   timerText: {
     fontSize: 14,
     color: colors.textSecondary,
     marginBottom: 10,
     fontWeight: '500',
-  },
-  regenerateButton: {
-    color: colors.primary,
-    fontWeight: '700',
   },
   verifyButton: {
     marginTop: 8,

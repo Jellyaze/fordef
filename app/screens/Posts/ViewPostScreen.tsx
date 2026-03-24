@@ -11,7 +11,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
+import MapView, { Marker } from 'react-native-maps';
 import { useAuth } from '../../context/AuthContext';
 import { getPostById, deletePost, Post } from '../../services/postService';
 import { createClaim } from '../../services/claimService';
@@ -97,11 +97,22 @@ export default function ViewPostScreen({ route, navigation }: any) {
         text: 'Confirm',
         onPress: async () => {
           setActionLoading(true);
-          const { error } = await createClaim(post.id, user.id, post.user_id);
+          const { data, error } = await createClaim(post.id, user.id, post.user_id);
           setActionLoading(false);
 
           if (error) {
             Alert.alert('Error', 'Failed to create claim');
+          } else if (data?.id) {
+            Alert.alert('Success', 'Claim submitted successfully!', [
+              {
+                text: 'Continue',
+                onPress: () =>
+                  navigation.navigate('ConfirmClaim', {
+                    postId: post.id,
+                    claimId: data.id,
+                  }),
+              },
+            ]);
           } else {
             Alert.alert('Success', 'Claim submitted successfully!');
           }
@@ -114,6 +125,12 @@ export default function ViewPostScreen({ route, navigation }: any) {
     if (!user || !post) return;
 
     setActionLoading(true);
+    if (user.id === post.user_id) {
+      Alert.alert('Error', 'You cannot message yourself');
+      setActionLoading(false);
+      return;
+    }
+
     const { data, error } = await createConversation(post.id, user.id, post.user_id);
     setActionLoading(false);
 
@@ -123,7 +140,13 @@ export default function ViewPostScreen({ route, navigation }: any) {
         otherUserId: post.user_id,
       });
     } else {
-      Alert.alert('Error', 'Failed to start conversation');
+      const debugInfo = JSON.stringify({
+        error: error || null,
+        hasData: !!data,
+        userId: user.id,
+        otherUserId: post.user_id,
+      });
+      Alert.alert('Error', `Failed to start conversation\n\n${debugInfo}`);
     }
   };
 
@@ -180,35 +203,9 @@ export default function ViewPostScreen({ route, navigation }: any) {
 
   const isOwner = user?.id === post.user_id;
 
-  const mapHtml = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-          body, html {
-            margin: 0;
-            padding: 0;
-            height: 100%;
-            overflow: hidden;
-          }
-          iframe {
-            width: 100%;
-            height: 100%;
-            border: 0;
-          }
-        </style>
-      </head>
-      <body>
-        <iframe 
-          src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d123424.00274851343!2d${post.longitude}!3d${post.latitude}!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3396711b9c32216b%3A0xa080c3d36f2963a7!2sOlongapo%20City%2C%20Zambales!5e0!3m2!1sen!2sph!4v1765387492700!5m2!1sen!2sph" 
-          allowfullscreen="" 
-          loading="lazy" 
-          referrerpolicy="no-referrer-when-downgrade">
-        </iframe>
-      </body>
-    </html>
-  `;
+  const latitude = typeof post.latitude === 'string' ? Number(post.latitude) : post.latitude;
+  const longitude = typeof post.longitude === 'string' ? Number(post.longitude) : post.longitude;
+  const hasCoords = Number.isFinite(latitude) && Number.isFinite(longitude);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -320,13 +317,31 @@ export default function ViewPostScreen({ route, navigation }: any) {
             </Text>
             <Text style={styles.locationText}>{post.location_name}</Text>
             <View style={styles.mapContainer}>
-              <WebView
-                source={{ html: mapHtml }}
-                style={styles.map}
-                javaScriptEnabled={true}
-                domStorageEnabled={true}
-                scrollEnabled={false}
-              />
+              {hasCoords ? (
+                <MapView
+                  style={styles.map}
+                  initialRegion={{
+                    latitude,
+                    longitude,
+                    latitudeDelta: 0.01,
+                    longitudeDelta: 0.01,
+                  }}
+                  maxZoomLevel={18}
+                  minZoomLevel={11}
+                >
+                  <Marker
+                    coordinate={{ latitude, longitude }}
+                    title={post.title || 'Location'}
+                    description={post.location_name}
+                    pinColor={Colors.primary}
+                  />
+                </MapView>
+              ) : (
+                <View style={styles.mapFallback}>
+                  <Text style={styles.mapFallbackText}>Map unavailable</Text>
+                  <Text style={styles.mapFallbackSubtext}>Missing or invalid coordinates</Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -529,6 +544,23 @@ const styles = StyleSheet.create({
   },
   map: {
     flex: 1,
+  },
+  mapFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  mapFallbackText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text.primary,
+    marginBottom: 4,
+  },
+  mapFallbackSubtext: {
+    fontSize: 12,
+    color: Colors.text.secondary,
+    textAlign: 'center',
   },
   infoGrid: {
     backgroundColor: Colors.white,

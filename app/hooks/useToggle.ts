@@ -4,6 +4,7 @@ export type RootStackParamList = {
 };
 
 export type AuthStackParamList = {
+  LoginScreen: undefined;
   Login: undefined;
   Register: undefined;
 };

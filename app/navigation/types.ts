@@ -4,6 +4,7 @@ export type RootStackParamList = {
 };
 
 export type AuthStackParamList = {
+  LoginScreen: undefined;
   Login: undefined;
   Register: undefined;
 };
@@ -29,5 +30,6 @@ export type BottomTabParamList = {
   Home: undefined;
   MyPosts: undefined;
   Messages: undefined;
+  Notifications: undefined;
   Profile: undefined;
 };

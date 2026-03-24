@@ -11,11 +11,14 @@
     "android": {
       "package": "com.jellyaze.maginghotdog",
       "edgeToEdgeEnabled": true,
-      "permissions": ["NOTIFICATIONS"]
+      "permissions": ["NOTIFICATIONS"],
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyBaE-Vx2GRLKx3iZYlPmT4IcYapetZNvIU"
+        }
+      }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "extra": {
       "eas": {
         "projectId": "5c3f199d-882a-4317-bbda-424b83ef3227"

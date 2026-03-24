@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, Image } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
-import { getNotifications, Notification } from '../services/notificationService';
+import { getNotifications, Notification, subscribeToNotifications } from '../services/notificationService';
 import { Colors } from '../constants/Colors';
 import { getRelativeTime } from '../utils/formatDate';
 
@@ -17,6 +17,18 @@ export default function NotificationScreen({ navigation }: any) {
       loadNotifications();
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const channel = subscribeToNotifications(user.id, (notification) => {
+      setNotifications(prev => [notification, ...prev]);
+    });
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [user?.id]);
 
   const loadNotifications = async () => {
     if (!user) return;
@@ -114,22 +126,6 @@ export default function NotificationScreen({ navigation }: any) {
         />
       )}
 
-      <View style={styles.footer}>
-        <View style={styles.footerButtons}>
-          <TouchableOpacity onPress={() => navigation.navigate('Home')}>
-            <Image source={require('../assets/homelogo.png')} style={styles.footerIcon}/>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => navigation.navigate('PostItem')}>
-            <Image source={require('../assets/storyplogo.png')} style={styles.footerIcon}/>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => navigation.navigate('Messages')}>
-            <Image source={require('../assets/messlogo.png')} style={styles.footerIcon}/>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => navigation.navigate('Profile')}>
-            <Image source={require('../assets/taologo.png')} style={styles.footerIcon}/>
-          </TouchableOpacity>
-        </View>
-      </View>
     </SafeAreaView>
   );
 }
@@ -227,22 +223,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.text.secondary,
     textAlign: 'center',
-  },
-  footer: {
-    height: 60,
-    backgroundColor: Colors.white,
-    borderTopWidth: 1,
-    borderTopColor: Colors.lightGray,
-    justifyContent: 'center',
-  },
-  footerButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  footerIcon: {
-    height: 30,
-    width: 30,
   },
 });

@@ -1,4 +1,5 @@
 import { supabase } from '../config/supabase';
+import { createNotification } from './notificationService';
 import { Message, Conversation, GroupChat, GroupMember, TypingIndicator, MessageType } from '../types/message.types';
 import { uploadImage, uploadFile } from './uploadService';
 
@@ -14,23 +15,60 @@ export const createConversation = async (
     const { data: existing, error: existingErr } = await supabase
       .from('app_3f92f_conversations')
       .select('*')
-      .eq('user_low_id', userLowId)
-      .eq('user_high_id', userHighId)
+      .or(
+        `and(user_low_id.eq.${userLowId},user_high_id.eq.${userHighId})`
+      )
       .maybeSingle();
 
-    if (existingErr) return { data: null, error: existingErr };
+    if (existingErr) {
+      console.error('createConversation existing check error:', existingErr);
+      return { data: null, error: existingErr };
+    }
     if (existing) return { data: existing as Conversation, error: null };
 
     const { data, error } = await supabase
       .from('app_3f92f_conversations')
       .insert([
         {
+          post_id: postId,
+          user1_id: user1Id,
+          user2_id: user2Id,
           user_low_id: userLowId,
           user_high_id: userHighId,
         },
       ])
       .select()
       .single();
+
+    if (error) {
+      console.error('createConversation insert error:', error);
+
+      if ((error as any)?.code === '23505') {
+        const { data: dupe, error: dupeErr } = await supabase
+          .from('app_3f92f_conversations')
+          .select('*')
+          .eq('user_low_id', userLowId)
+          .eq('user_high_id', userHighId)
+          .maybeSingle();
+
+        if (!dupeErr && dupe) {
+          return { data: dupe as Conversation, error: null };
+        }
+      }
+    }
+
+    if (!error && !data) {
+      const { data: fallback, error: fallbackErr } = await supabase
+        .from('app_3f92f_conversations')
+        .select('*')
+        .eq('user_low_id', userLowId)
+        .eq('user_high_id', userHighId)
+        .maybeSingle();
+
+      if (!fallbackErr && fallback) {
+        return { data: fallback as Conversation, error: null };
+      }
+    }
 
     return { data, error };
   } catch (error) {
@@ -94,6 +132,40 @@ export const sendMessage = async (
           last_message_at: new Date().toISOString(),
         })
         .eq('id', conversationId);
+
+      if (messageType !== 'system') {
+        const { data: convo } = await supabase
+          .from('app_3f92f_conversations')
+          .select('user1_id,user2_id,user_low_id,user_high_id')
+          .eq('id', conversationId)
+          .maybeSingle();
+
+        const otherUserId =
+          convo?.user1_id && convo?.user2_id
+            ? (convo.user1_id === senderId ? convo.user2_id : convo.user1_id)
+            : convo?.user_low_id && convo?.user_high_id
+              ? (convo.user_low_id === senderId ? convo.user_high_id : convo.user_low_id)
+              : null;
+
+        if (otherUserId) {
+          const { error: notifyError } = await createNotification(
+            otherUserId,
+            'message',
+            'New message',
+            messageType === 'text' ? content : lastMessage,
+            conversationId
+          );
+
+          if (notifyError) {
+            console.error('Notification insert error:', notifyError);
+          }
+        } else {
+          console.warn('Notification skipped: could not resolve other user', {
+            conversationId,
+            senderId,
+          });
+        }
+      }
     }
 
     return { data, error };

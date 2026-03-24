@@ -68,18 +68,33 @@ const defaultAuthContext: AuthContextType = {
 const AuthContext = createContext<AuthContextType>(defaultAuthContext);
 
 const ensureProfileRow = async (user: User) => {
-  const { data: existing, error: selectError } = await supabase
+  const { data: existingByAuth, error: selectAuthError } = await supabase
     .from('app_d56ee_profiles')
     .select('id')
-    .eq('id', user.id)
+    .eq('auth_id', user.id)
+    .limit(1)
     .maybeSingle();
 
-  if (selectError) {
-    console.error('Error checking profile:', selectError);
+  if (selectAuthError) {
+    console.error('Error checking profile (auth_id):', selectAuthError);
     return;
   }
 
-  if (existing) return;
+  if (existingByAuth) return;
+
+  const { data: existingById, error: selectIdError } = await supabase
+    .from('app_d56ee_profiles')
+    .select('id')
+    .eq('id', user.id)
+    .limit(1)
+    .maybeSingle();
+
+  if (selectIdError) {
+    console.error('Error checking profile (id):', selectIdError);
+    return;
+  }
+
+  if (existingById) return;
 
   const full_name =
     (user.user_metadata?.full_name as string) ||
@@ -94,6 +109,7 @@ const ensureProfileRow = async (user: User) => {
 
   const { error: insertError } = await supabase.from('app_d56ee_profiles').insert({
     id: user.id,
+    auth_id: user.id,
     full_name,
     label: null,
     age: null,
@@ -153,15 +169,32 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const { data, error } = await supabase
     .from('app_d56ee_profiles')
     .select('*')
-    .eq('id', uid)
+    .eq('auth_id', uid)
+    .limit(1)
     .maybeSingle();
 
-  if (error) {
-    console.error('Error fetching profile:', error);
+  if (!error && data) {
+    setProfile(data ?? null);
     return;
   }
 
-  setProfile(data ?? null);
+  if (error) {
+    console.error('Error fetching profile (auth_id):', error);
+  }
+
+  const { data: dataById, error: errorById } = await supabase
+    .from('app_d56ee_profiles')
+    .select('*')
+    .eq('id', uid)
+    .limit(1)
+    .maybeSingle();
+
+  if (errorById) {
+    console.error('Error fetching profile (id):', errorById);
+    return;
+  }
+
+  setProfile(dataById ?? null);
 };
 
 
@@ -240,10 +273,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    const initSession = async () => {
       if (!mounted) return;
 
       try {
+        const { data, error } = await supabase.auth.getSession();
+
+        if (error) {
+          console.error('Auth getSession error:', error);
+          // Clear stale refresh tokens that can break app launch
+          if (String(error.message || error).toLowerCase().includes('refresh token')) {
+            await supabase.auth.signOut();
+          }
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+
+        const session = data?.session ?? null;
+
         if (session) {
           const refreshToken = (session as any)?.refresh_token;
           const accessToken = (session as any)?.access_token;
@@ -277,7 +327,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setProfile(null);
         setLoading(false);
       }
-    });
+    };
+
+    initSession();
 
     const {
       data: { subscription },
@@ -285,6 +337,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (!mounted) return;
 
       try {
+        if (_event === 'TOKEN_REFRESH_FAILED') {
+          console.error('Token refresh failed; signing out to clear stale session');
+          await supabase.auth.signOut();
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+
         if (session) {
           const refreshToken = (session as any)?.refresh_token;
           const accessToken = (session as any)?.access_token;
@@ -340,6 +402,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const redirectTo = AuthSession.makeRedirectUri({
         scheme: 'seeker',
         path: 'auth',
+        // Use Expo proxy in dev (Expo Go) to make OAuth redirects work reliably.
+        useProxy: __DEV__,
       });
       //added scheme and path
 
@@ -357,6 +421,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (data.user) {
         const { error: profileError } = await supabase.from('app_d56ee_profiles').insert({
           id: data.user.id,
+          auth_id: data.user.id,
           full_name: metadata.full_name ?? '',
           label: metadata.label ?? null,
           age: metadata.age ?? null,
@@ -383,6 +448,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const redirectTo = AuthSession.makeRedirectUri({
         scheme: 'seeker',
         path: 'auth',
+        // Use Expo proxy in dev (Expo Go) to make OAuth redirects work reliably.
+        useProxy: __DEV__,
       });
       console.log('Redirect URL:', redirectTo);
       //same here, added scheme and path
@@ -421,31 +488,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const url = result.url;
       console.log('Callback URL:', url);
 
-      const params = new URL(url).searchParams;
-      const fragment = url.split('#')[1];
-      const fragmentParams = fragment ? new URLSearchParams(fragment) : null;
-
-      const access_token = fragmentParams?.get('access_token') ?? params.get('access_token');
-      const refresh_token = fragmentParams?.get('refresh_token') ?? params.get('refresh_token');
-      
-      console.log('Access token exists:', !!access_token);
-      console.log('Refresh token exists', !!refresh_token);
-      
-      if (!access_token || !refresh_token) {
-        return { error: new Error('Missing tokens from OAuth redirect') };
-        console.log('Missing tokens from OAuth redirect');
-        console.log('Fragment params:', fragmentParams ? Object.fromEntries(fragmentParams) : 'none');
-        console.log('URL params:', Object.fromEntries(params));
-      }
-    
-
-    // session in supabase 'refresh the token'  
-     const { error: setSessionError } = await supabase.auth.setSession({
-        access_token,
-        refresh_token,
+      // Let supabase parse the URL and set the session (handles code + implicit flows)
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSessionFromUrl({
+        url,
+        storeSession: true,
       });
 
-      if (setSessionError) return { error: setSessionError };
+      if (sessionError) {
+        console.log('Session parse error:', sessionError);
+        return { error: sessionError };
+      }
+
+      if (!sessionData?.session) {
+        console.log('No session returned from OAuth callback');
+        return { error: new Error('No session returned from OAuth callback') };
+      }
 
       return { error: null };
     } catch (error: any) {
@@ -498,7 +555,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         .update({
           ...nextUpdates,
         })
-        .eq('id', currentUser.id);
+        .or(`auth_id.eq.${currentUser.id},id.eq.${currentUser.id}`);
 
       if (!error) {
         await fetchProfile(currentUser.id);

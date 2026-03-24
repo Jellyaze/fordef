@@ -59,6 +59,20 @@ export default function RegisterScreen({ navigation }: any) {
   const [oauthLoading, setOauthLoading] = useState(false); // Aly added
   const [isGoogleSignUp, setIsGoogleSignUp] = useState(false); // Aly added
 
+  const navigateToLogin = () => {
+    let current: any = navigation;
+    while (current) {
+      const names = current.getState?.()?.routeNames ?? [];
+      if (names.includes('Auth')) {
+        current.navigate('Auth', { screen: 'LoginScreen' });
+        return;
+      }
+      current = current.getParent?.();
+    }
+    // Fallback: if we're already inside Auth navigator
+    navigation.navigate('LoginScreen');
+  };
+
   // Aly added
   useEffect(() => {
     if (user && profile && isGoogleSignUp) {
@@ -155,11 +169,11 @@ export default function RegisterScreen({ navigation }: any) {
   if(error) {
     Alert.alert('Sign Up Failed', error.message || 'Unable to create account');
   } else {
-    Alert.alert(
-      'Success',
-      'Account created! Please check your email to verify your account.',
-      [{ text: 'OK', onPress: ()=> navigation.navigate('Login') }]
-    );
+      Alert.alert(
+        'Success',
+        'Account created! Please check your email to verify your account.',
+        [{ text: 'OK', onPress: () => navigateToLogin() }]
+      );
   }
 };
 
@@ -234,7 +248,7 @@ export default function RegisterScreen({ navigation }: any) {
             front_id_image_url: frontIdImage,
             back_id_image_url: backIdImage,
           })
-          .eq('id', user?.id);
+          .or(`auth_id.eq.${user?.id},id.eq.${user?.id}`);
 
           if (error) throw error;
 
@@ -313,7 +327,7 @@ export default function RegisterScreen({ navigation }: any) {
       Alert.alert(
         'Success',
         'Account created successfully! Please check your email to verify your account.',
-        [{ text: 'OK', onPress: () => navigation.navigate('Login') }]
+        [{ text: 'OK', onPress: () => navigateToLogin() }]
       );
     } catch (error: any) {
       Alert.alert('Registration Failed', error.message || 'An error occurred during registration');
@@ -535,11 +549,12 @@ export default function RegisterScreen({ navigation }: any) {
 
           <TouchableHighlight
             onPress={async () => {
-              if (isGoogleSignUp) {
+              if (user || isGoogleSignUp) {
                 await supabase.auth.signOut();
                 setIsGoogleSignUp(false);
+                return;
               }
-              navigation.navigate('Login');
+              navigateToLogin();
             }}
             underlayColor="transparent"
           >

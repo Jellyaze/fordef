@@ -4,6 +4,7 @@ import { Image, StyleSheet } from 'react-native';
 import HomeScreen from '../screens/Home/HomeScreen';
 import MyPostsScreen from '../screens/Posts/MyPostsScreen';
 import MessageListScreen from '../screens/Messaging/MessageListScreen';
+import NotificationScreen from '../screens/NotificationScreen';
 import ProfileScreen from '../screens/Profile/ProfileScreen';
 import { BottomTabParamList } from './types';
 import { Colors } from '../constants/Colors';
@@ -53,6 +54,18 @@ export default function BottomTabs() {
           tabBarIcon: ({ focused }) => (
             <Image
               source={require('../assets/messlogo.png')}
+              style={[styles.icon, focused && styles.iconFocused]}
+            />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Notifications"
+        component={NotificationScreen}
+        options={{
+          tabBarIcon: ({ focused }) => (
+            <Image
+              source={require('../assets/notif.png')}
               style={[styles.icon, focused && styles.iconFocused]}
             />
           ),

@@ -1,37 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Image, ScrollView, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { colors } from '../../constants/Colors';
 import PrimaryButton from '../../components/ui/PrimaryButton';
 
+const codeFromSeed = (seed: string) => {
+  let hash = 5381;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 33) ^ seed.charCodeAt(i);
+  }
+  const num = Math.abs(hash) % 10000;
+  return num.toString().padStart(4, '0');
+};
+
 export default function ConfirmClaimScreen({ route, navigation }: any) {
-  const { postId, claimId } = route.params;
+  const { claimId } = route.params;
   const [claimImage, setClaimImage] = useState<string | null>(null);
-  const [claimCode, setClaimCode] = useState('');
-  const [generatedCode, setGeneratedCode] = useState('');
-  const [timer, setTimer] = useState(300);
+  const [returnCodeInput, setReturnCodeInput] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    generateCode();
-    const interval = setInterval(() => {
-      setTimer((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const generateCode = () => {
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
-    setGeneratedCode(code);
-    setTimer(300);
-  };
+  const claimCode = useMemo(() => codeFromSeed(`${claimId}:claim`), [claimId]);
+  const returnCode = useMemo(() => codeFromSeed(`${claimId}:return`), [claimId]);
 
   const pickImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -52,38 +42,33 @@ export default function ConfirmClaimScreen({ route, navigation }: any) {
     }
   };
 
-  const handleComplete = () => {
+  const handleComplete = async () => {
     if (!claimImage) {
       Alert.alert('Error', 'Please upload an image of the item');
       return;
     }
 
-    if (claimCode.length !== 4) {
-      Alert.alert('Error', 'Please enter the 4-digit code');
+    if (returnCodeInput.length !== 4) {
+      Alert.alert('Error', 'Please enter the 4-digit return code');
       return;
     }
 
-    if (claimCode !== generatedCode) {
-      Alert.alert('Error', 'Invalid code. Please check and try again.');
+    setLoading(true);
+    if (returnCodeInput !== returnCode) {
+      setLoading(false);
+      Alert.alert('Error', 'Invalid return code');
       return;
     }
+    setLoading(false);
 
-    Alert.alert('Success', 'Claim confirmed successfully!', [
-      { text: 'OK', onPress: () => navigation.goBack() }
-    ]);
-  };
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    Alert.alert('Success', 'Claim confirmed successfully!', [{ text: 'OK', onPress: () => navigation.goBack() }]);
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.7}>
-          <Text style={styles.backButton}>← Back</Text>
+          <Text style={styles.backButton}>Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Confirm Claim</Text>
         <View style={{ width: 50 }} />
@@ -91,9 +76,8 @@ export default function ConfirmClaimScreen({ route, navigation }: any) {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.noteContainer}>
-          <Text style={styles.noteIcon}>📌</Text>
           <Text style={styles.noteText}>
-            Upload a clear photo of the item and enter the generated code to confirm your claim.
+            Upload a clear photo of the item, then enter the owner's code to complete the claim.
           </Text>
         </View>
 
@@ -104,7 +88,7 @@ export default function ConfirmClaimScreen({ route, navigation }: any) {
               <Image source={{ uri: claimImage }} style={styles.uploadedImage} />
             ) : (
               <View style={styles.uploadPlaceholder}>
-                <Text style={styles.uploadIcon}>＋</Text>
+                <Text style={styles.uploadIcon}>+</Text>
                 <Text style={styles.uploadText}>Add Photo</Text>
               </View>
             )}
@@ -112,40 +96,38 @@ export default function ConfirmClaimScreen({ route, navigation }: any) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Enter 4-Digit Code</Text>
+          <Text style={styles.sectionTitle}>Enter Return Code (from owner)</Text>
           <View style={styles.codeInputContainer}>
             <TextInput
               style={styles.codeInput}
-              value={claimCode}
-              onChangeText={(text) => setClaimCode(text.replace(/[^0-9]/g, '').slice(0, 4))}
+              value={returnCodeInput}
+              onChangeText={(text) => setReturnCodeInput(text.replace(/[^0-9]/g, '').slice(0, 4))}
               keyboardType="numeric"
               maxLength={4}
               placeholder="0000"
               placeholderTextColor={colors.textMuted}
             />
-            <TouchableOpacity onPress={() => setClaimCode('')} activeOpacity={0.7}>
+            <TouchableOpacity onPress={() => setReturnCodeInput('')} activeOpacity={0.7}>
               <Text style={styles.clearButton}>Clear</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Generated Code</Text>
+          <Text style={styles.sectionTitle}>Your Claim Code</Text>
           <View style={styles.generatedCodeContainer}>
-            <Text style={styles.generatedCode}>{generatedCode}</Text>
-            <View style={styles.timerContainer}>
-              <Text style={styles.timerText}>Time remaining: {formatTime(timer)}</Text>
-              <TouchableOpacity onPress={generateCode} activeOpacity={0.7}>
-                <Text style={styles.regenerateButton}>Regenerate Code</Text>
-              </TouchableOpacity>
-            </View>
+            <Text style={styles.generatedCode}>{claimCode}</Text>
+            <Text style={styles.timerText}>
+              Share this code with the owner to verify your claim.
+            </Text>
           </View>
         </View>
 
         <PrimaryButton
-          title="Complete"
+          title={loading ? 'Verifying...' : 'Complete'}
           onPress={handleComplete}
           style={styles.completeButton}
+          disabled={loading}
         />
       </ScrollView>
     </SafeAreaView>
@@ -189,10 +171,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     borderWidth: 1,
     borderColor: colors.border,
-  },
-  noteIcon: {
-    fontSize: 20,
-    marginRight: 10,
   },
   noteText: {
     flex: 1,
@@ -281,18 +259,11 @@ const styles = StyleSheet.create({
     letterSpacing: 10,
     marginBottom: 12,
   },
-  timerContainer: {
-    alignItems: 'center',
-  },
   timerText: {
     fontSize: 14,
     color: colors.textSecondary,
     marginBottom: 10,
     fontWeight: '500',
-  },
-  regenerateButton: {
-    color: colors.primary,
-    fontWeight: '700',
   },
   completeButton: {
     marginTop: 8,

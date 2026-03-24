@@ -8,9 +8,12 @@ const { width, height } = Dimensions.get('window');
 
 export default function MapViewPost({ route, navigation }: any) {
   const { latitude, longitude, locationName, title } = route.params;
+  const safeLat = typeof latitude === 'string' ? Number(latitude) : latitude;
+  const safeLng = typeof longitude === 'string' ? Number(longitude) : longitude;
+  const hasCoords = Number.isFinite(safeLat) && Number.isFinite(safeLng);
   const [region, setRegion] = useState({
-    latitude,
-    longitude,
+    latitude: hasCoords ? safeLat : 0,
+    longitude: hasCoords ? safeLng : 0,
     latitudeDelta: 0.01,
     longitudeDelta: 0.01,
   });
@@ -30,20 +33,27 @@ export default function MapViewPost({ route, navigation }: any) {
         <Text style={styles.locationText}>{locationName}</Text>
       </View>
 
-      <MapView
-        style={styles.map}
-        region={region}
-        onRegionChangeComplete={setRegion}
-        maxZoomLevel={18}
-        minZoomLevel={11}
-      >
-        <Marker
-          coordinate={{ latitude, longitude }}
-          title={title || 'Location'}
-          description={locationName}
-          pinColor={Colors.primary}
-        />
-      </MapView>
+      {hasCoords ? (
+        <MapView
+          style={styles.map}
+          region={region}
+          onRegionChangeComplete={setRegion}
+          maxZoomLevel={18}
+          minZoomLevel={11}
+        >
+          <Marker
+            coordinate={{ latitude: safeLat, longitude: safeLng }}
+            title={title || 'Location'}
+            description={locationName}
+            pinColor={Colors.primary}
+          />
+        </MapView>
+      ) : (
+        <View style={styles.mapFallback}>
+          <Text style={styles.mapFallbackText}>Map unavailable</Text>
+          <Text style={styles.mapFallbackSubtext}>Missing or invalid coordinates</Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -95,5 +105,22 @@ const styles = StyleSheet.create({
     flex: 1,
     width: width,
     height: height,
+  },
+  mapFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  mapFallbackText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: Colors.text.primary,
+    marginBottom: 4,
+  },
+  mapFallbackSubtext: {
+    fontSize: 12,
+    color: Colors.text.secondary,
+    textAlign: 'center',
   },
 });
